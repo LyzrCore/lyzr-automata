@@ -10,14 +10,17 @@ class LlamaTool:
         reader,
         name: str = "LLama Tool",
         description: str = None,
-        default_params: dict = {}
+        default_params: dict = None
     ):
         self.reader = reader
         self.name = name
         self.description = description
-        self.default_params = default_params
+        self.default_params = default_params if default_params is not None else {}
         self._create_tool()
-        self._construct_tool_information()
+        if self.optional_dependency_available:
+            self._construct_tool_information()
+        else:
+            self.tool_information = None
 
     def _clean_json_text_util(self, input_text: str):
         json_match = re.search(r"\{.*\}", input_text, re.DOTALL)
@@ -58,6 +61,11 @@ class LlamaTool:
         )
 
     def run_tool(self, task_id: str, instructions: str, input: str, model: AIModel):
+        if not self.optional_dependency_available:
+            raise RuntimeError(
+                "LlamaTool requires llama-index and llama-hub. "
+                "Install them with: pip install llama-index llama-hub"
+            )
         prompt = f"{input}"
         response = model.generate_text(
             task_id=task_id,
@@ -65,4 +73,6 @@ class LlamaTool:
             prompt=prompt,
         )
         params = self._clean_json_text_util(response)
+        if params is None:
+            raise ValueError("Model response did not contain a valid JSON object for the tool parameters.")
         return self.function(**params, **self.default_params)
